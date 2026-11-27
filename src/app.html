@@ -150,6 +150,8 @@ h3{font-size:17px;margin:0;font-weight:700}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .field label{font-size:13px;color:var(--muted);font-weight:600}
 .field input,.field select{background:var(--surface2);border:0;border-radius:10px;padding:12px;width:100%}
+.flash{position:fixed;inset:0;z-index:150;pointer-events:none;background:var(--accent);animation:flash 1.3s ease-out forwards}
+@keyframes flash{0%{opacity:0}10%{opacity:.45}30%{opacity:.1}45%{opacity:.4}100%{opacity:0}}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;z-index:200;animation:fade .2s;max-width:90vw;text-align:center}
 
 /* picker + lists */
@@ -196,7 +198,13 @@ details summary::-webkit-details-marker{display:none}
 .mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .mchip{font-size:13px;font-weight:600;padding:5px 10px;border-radius:99px;background:var(--accent);color:var(--accent-ink)}
 .mchip.s{background:color-mix(in srgb,var(--accent) 35%,var(--surface2));color:var(--fg)}
-.pr{color:#ffe23d}
+.pr{color:#ffd23d;display:inline-flex;align-items:center;gap:4px}
+.medal{width:18px;height:18px;flex:none;display:inline-block;vertical-align:-3px}
+.sr .no{position:relative}
+.sr .no .medal{position:absolute;top:-7px;right:-8px;width:20px;height:20px}
+.recchips{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px}
+.recchip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 9px 3px 5px;border-radius:99px;background:color-mix(in srgb,#ffd23d 16%,var(--surface2));color:#ffd23d}
+.recchip .medal{width:16px;height:16px}
 .feedhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:28px 0 12px}
 .feedhead h2{margin:0}
 .callegend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;font-size:13px;color:var(--muted)}
@@ -302,12 +310,12 @@ function seed(){
   const be=r('Beine',[['Kniebeuge (Langhantel)',4,8,null,120],['Beinpresse',3,12],['Rumänisches Kreuzheben',3,10],['Beinstrecker',3,12,null,60],['Beinbeuger (sitzend)',3,12,null,60],['Wadenheben (stehend)',3,15,null,60]]);
   const ca={id:uid(),name:'Cardio',exercises:[{uid:uid(),exId:'l-radfahren',rest:0,sets:[{kg:'',reps:'',km:'',min:'20'}]},{uid:uid(),exId:'l-rudermaschine',rest:0,sets:[{kg:'',reps:'',km:'',min:'10'}]}]};
   ob.color='#3d8bff';be.color='#ff3ea5';ca.color='#39f27a';
-  return {v:1,custom:[],routines:[ob,be,ca],workouts:[],active:null,settings:{defaultRest:90,sound:true,wake:true}};
+  return {v:1,custom:[],routines:[ob,be,ca],workouts:[],active:null,settings:{defaultRest:90,sound:true,wake:true,silent:true}};
 }
 function load(){
   try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){}
   if(!db||!Array.isArray(db.workouts)){db=seed();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
-  db.settings=Object.assign({defaultRest:90,sound:true,wake:true},db.settings||{});
+  db.settings=Object.assign({defaultRest:90,sound:true,wake:true,silent:true},db.settings||{});
   db.custom=db.custom||[];db.routines=db.routines||[];fixColors();
 }
 function nextColor(){const used=db.routines.map(r=>r.color);const free=NEON.find(n=>!used.includes(n[1]));return free?free[1]:NEON[db.routines.length%NEON.length][1]}
@@ -388,19 +396,31 @@ function workoutCard(w){
   const pr=prCount(w);
   const lines=ex.slice(0,3).map(e=>{const x=getEx(e.exId,e);return `<div class="exline">${thumb(x,'sm2')}<span class="ell">${e.sets.length} ${e.sets.length===1?'Satz':'Sätze'} ${esc(x.name)}</span></div>`}).join('')+(ex.length>3?`<div class="muted" style="text-align:center;padding-top:4px">Siehe ${ex.length-3} weitere ${ex.length-3===1?'Übung':'Übungen'}</div>`:'');
   return `<div class="card wcard" style="--accent:${colorOf(w)}" data-a="openDetail" data-id="${w.id}"><div class="row"><h3 class="spacer ell">${esc(w.name)}</h3><span class="muted sm">${relDay(w.start)}</span></div>
-  <div class="stats3" style="margin-top:10px">${stat('Zeit',fmtDur(s.dur))}${stat('Volumen',fmtKg(s.vol))}${pr?stat('Rekorde',`<span class="pr">★ ${pr}</span>`):stat('Sätze',s.sets)}</div><div class="exl">${lines}</div></div>`;
+  <div class="stats3" style="margin-top:10px">${stat('Zeit',fmtDur(s.dur))}${stat('Volumen',fmtKg(s.vol))}${pr?stat('Rekorde',`<span class="pr">${MEDAL} ${pr}</span>`):stat('Sätze',s.sets)}</div><div class="exl">${lines}</div></div>`;
 }
 const stat=(k,v,attr='')=>`<div class="stat"><div class="k">${k}</div><div class="v" ${attr}>${v}</div></div>`;
 
 /* --- PRs + exercise history --- */
-let _prKey='',_pr={};
-function prCount(w){const key=db.workouts.length+':'+db.workouts.map(x=>x.id).join('').length;
-  if(key!==_prKey){_prKey=key;_pr={};const best={};
-    for(const x of [...db.workouts].sort((a,b)=>a.start-b.start)){let n=0;
-      for(const e of x.exercises){if(getEx(e.exId,e).type!=='kg')continue;const mx=Math.max(0,...e.sets.map(s=>num(s.kg)));
-        if(best[e.exId]!=null&&mx>best[e.exId])n++;if(best[e.exId]==null||mx>best[e.exId])best[e.exId]=mx}
-      _pr[x.id]=n}}
-  return _pr[w.id]||0}
+const REC_L={kg:'Gewicht',orm:'1RM',svol:'Satzvolumen',vol:'Volumen'};
+const MEDAL='<svg class="medal" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h4l2 5H9z" fill="#ff3ea5"/><path d="M13 2h4l-2 5h-4z" fill="#3d8bff"/><circle cx="12" cy="14.5" r="7" fill="#ffd23d"/><circle cx="12" cy="14.5" r="4.6" fill="none" stroke="#b8860b" stroke-width="1.4"/><path d="M12 11.6l.9 1.9 2 .2-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.2z" fill="#b8860b"/></svg>';
+const orm=(kg,r)=>r>0&&kg>0?(r===1?kg:kg*(1+r/30)):0;
+function exVals(sets){let kg=0,o=0,sv=0,vol=0;const at={kg:-1,orm:-1,svol:-1};
+  sets.forEach((s,i)=>{const k=num(s.kg),r=num(s.reps);const e=orm(k,r);if(k>kg){kg=k;at.kg=i}if(e>o){o=e;at.orm=i}if(k*r>sv){sv=k*r;at.svol=i}vol+=k*r});
+  return {kg,orm:o,svol:sv,vol,at}}
+let _recKey='',_rec={},_best={};
+function recs(){const key=db.workouts.map(x=>x.id+x.start+x.exercises.length).join('|');
+  if(key===_recKey)return _rec;_recKey=key;_rec={};_best={};
+  for(const w of [...db.workouts].sort((a,b)=>a.start-b.start)){const r={n:0,ex:{}};
+    for(const e of w.exercises){if(getEx(e.exId,e).type!=='kg')continue;const v=exVals(e.sets);const b=_best[e.exId];const types=[],sets={};
+      if(b){for(const t of ['kg','orm','svol','vol'])if(v[t]>b[t]+1e-9){types.push(t);if(t!=='vol'&&v.at[t]>=0)(sets[v.at[t]]=sets[v.at[t]]||[]).push(t)}}
+      if(types.length){r.ex[e.exId]={types,sets};r.n+=types.length}
+      const nb=b||{kg:0,orm:0,svol:0,vol:0,d:{}};for(const t of ['kg','orm','svol','vol'])if(v[t]>nb[t]){nb[t]=v[t];nb.d[t]=w.start}_best[e.exId]=nb}
+    _rec[w.id]=r}
+  return _rec}
+const prCount=w=>(recs()[w.id]||{n:0}).n;
+const bestOf=exId=>{recs();return _best[exId]||null};
+function liveRecord(exId,s){const b=bestOf(exId);if(!b)return [];const k=num(s.kg),r=num(s.reps);const out=[];
+  if(k>b.kg)out.push('kg');if(orm(k,r)>b.orm+1e-9)out.push('orm');if(k*r>b.svol)out.push('svol');return out}
 function exHistory(exId){const out=[];for(const w of sortedWorkouts()){for(const e of w.exercises)if(e.exId===exId)out.push({w,sets:e.sets})}return out}
 function exOverview(){const m=new Map();for(const w of sortedWorkouts())for(const e of w.exercises){if(!m.has(e.exId))m.set(e.exId,{exId:e.exId,snap:e,last:w.start,n:0,best:0,sets:0});const o=m.get(e.exId);o.n++;o.sets+=e.sets.length;o.best=Math.max(o.best,...e.sets.map(s=>num(s.kg)))}return [...m.values()]}
 
@@ -506,6 +526,7 @@ SCREENS.mehr=()=>{const s=db.settings;
   <h2>Einstellungen</h2><div class="card" style="padding-block:4px">
    <div class="setrow"><span>Standard-Pausenzeit</span><button class="btn sm" data-a="defRest">${fmtRest(s.defaultRest)}</button></div>
    <div class="setrow"><span>Signalton nach der Pause</span><button class="switch${s.sound?' on':''}" data-a="toggle" data-k="sound" aria-label="Signalton"></button></div>
+   <div class="setrow"><span>Ton auch bei Lautlos-Schalter<br><span class="muted sm">Unterbricht kurz laufende Musik. Aus: Ton mischt sich mit Musik, ist aber bei Lautlos stumm.</span></span><button class="switch${s.silent!==false?' on':''}" data-a="toggle" data-k="silent" aria-label="Ton auch bei Lautlos"></button></div>
    <div class="setrow"><span>Ton testen</span><button class="btn sm" data-a="testBeep">Abspielen</button></div>
    <div class="setrow"><span>Display im Workout anlassen</span><button class="switch${s.wake?' on':''}" data-a="toggle" data-k="wake" aria-label="Display anlassen"></button></div>
   </div>
@@ -537,7 +558,7 @@ function setRows(e,ei,ctx){
     const a=kg?'kg':'km',b=kg?'reps':'min';
     const pa=p?String(p[a]??''):'',pb=p?String(p[b]??''):'';
     const inp=(k,ph,mode)=>`<input class="numin" inputmode="${mode}" data-f="1" data-ctx="${ctx}" data-ei="${ei}" data-si="${si}" data-k="${k}" value="${esc(s[k])}" placeholder="${esc(ph||'–')}" aria-label="${k}">`;
-    return `<div class="sr${w?'':' r'}${s.done?' done':''}"><button class="no" data-a="setMenu" data-ctx="${ctx}" data-ei="${ei}" data-si="${si}">${si+1}</button>${w?`<span class="pv" data-a="usePrev" data-ei="${ei}" data-si="${si}">${pv}</span>`:''}
+    return `<div class="sr${w?'':' r'}${s.done?' done':''}"><button class="no" data-a="setMenu" data-ctx="${ctx}" data-ei="${ei}" data-si="${si}">${si+1}${w&&s.done&&kg&&liveRecord(e.exId,s).length?MEDAL:''}</button>${w?`<span class="pv" data-a="usePrev" data-ei="${ei}" data-si="${si}">${pv}</span>`:''}
       ${inp(a,pa,'decimal')}${inp(b,pb,kg?'numeric':'decimal')}
       ${w?`<button class="ck" data-a="check" data-ei="${ei}" data-si="${si}" aria-label="Satz abhaken">${I.check}</button>`:`<button class="rm" data-a="delSet" data-ctx="${ctx}" data-ei="${ei}" data-si="${si}" aria-label="Satz entfernen">${I.x}</button>`}</div>`}).join('');
   return head+rows;
@@ -586,14 +607,15 @@ LAYERS.detail=(l)=>{const w=db.workouts.find(x=>x.id===l.id);if(!w)return '';con
   const dt=new Date(w.start);
   return `<div style="--accent:${colorOf(w)};display:contents"><header class="lhead"><button class="iconbtn" data-a="back" aria-label="Zurück">${I.left}</button><div class="t">Workout</div><button class="iconbtn" data-a="detailMenu" data-id="${w.id}" aria-label="Optionen">${I.dots}</button></header>
   <div class="lbody" data-sk="detail"><div class="wrap">
-   ${l.fresh?`<div class="done-banner">Workout gespeichert. Starke Leistung!</div>`:''}
+   ${l.fresh?`<div class="done-banner">Workout gespeichert. Starke Leistung!${prCount(w)?`<div class="pr" style="margin-top:6px">${MEDAL} ${prCount(w)} ${prCount(w)===1?'neuer Rekord':'neue Rekorde'}</div>`:''}</div>`:''}
    <h1 style="margin-bottom:4px">${esc(w.name)}</h1><div class="muted">${dt.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · ${dt.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr</div>
    <div class="card" style="margin-top:16px"><div class="stats3">${stat('Zeit',fmtDur(s.dur))}${stat('Volumen',fmtKg(s.vol))}${stat('Sätze',s.sets)}</div>
    <button class="btn sm" style="margin-top:12px" data-a="editTime" data-id="${w.id}">Datum & Dauer bearbeiten</button>
    ${s.cmin?`<div class="stats3" style="margin-top:12px">${stat('Cardio',fmtDur(s.cmin*60))}${stat('Distanz',de(s.km,1)+' km')}</div>`:''}</div>
    ${s.vol?`<h2>Gewicht pro Körperpartie</h2><div class="card">${PARTS.map(p=>`<div class="pbar"><span>${p}</span><div class="track"><div class="fill" style="width:${(s.parts[p]/max*100).toFixed(1)}%"></div></div><span class="val">${fmtKg(s.parts[p])}</span></div>`).join('')}</div>`:''}
    <h2>Übungen</h2><div class="stack">${w.exercises.map(e=>{const ex=getEx(e.exId,e);return `<div class="card"><div class="row" style="margin-bottom:8px;cursor:pointer" data-a="exInfo" data-id="${ex.id}">${thumb(ex)}<b class="spacer" style="color:var(--accent)">${esc(ex.name)}</b><span class="tag">${ex.part}</span></div>
-     ${e.sets.map((x,i)=>`<div class="dset"><span>${i+1}</span><span>${ex.type==='kg'?`${de(num(x.kg),2)} kg × ${de(num(x.reps))}`:[num(x.km)?de(num(x.km),2)+' km':'',num(x.min)?de(num(x.min),1)+' min':''].filter(Boolean).join(' · ')||'–'}</span></div>`).join('')}</div>`}).join('')}</div>
+     ${(()=>{const rr=(recs()[w.id]||{ex:{}}).ex[e.exId];return rr?`<div class="recchips">${rr.types.map(t=>`<span class="recchip">${MEDAL}${REC_L[t]}</span>`).join('')}</div>`:''})()}
+     ${e.sets.map((x,i)=>`<div class="dset"><span>${i+1}</span><span>${(recs()[w.id]?.ex[e.exId]?.sets[i])?MEDAL+' ':''}${ex.type==='kg'?`${de(num(x.kg),2)} kg × ${de(num(x.reps))}`:[num(x.km)?de(num(x.km),2)+' km':'',num(x.min)?de(num(x.min),1)+' min':''].filter(Boolean).join(' · ')||'–'}</span></div>`).join('')}</div>`}).join('')}</div>
   </div></div></div>`;
 };
 
@@ -609,8 +631,8 @@ LAYERS.exinfo=(l)=>{const ex=getEx(l.id);const [pm,sm]=muscles(ex);const kg=ex.t
    <h2>Trainierte Muskeln</h2><div class="card">${bodyMap(pm,sm)}
     <div class="mchips">${pm.map(m=>`<span class="mchip">${MUSCLE_DE[m]||m}</span>`).join('')}${sm.map(m=>`<span class="mchip s">${MUSCLE_DE[m]||m}</span>`).join('')}</div>
     <div class="legend" style="justify-content:flex-start;margin-top:10px"><span><i style="background:var(--accent)"></i>Hauptmuskel</span><span><i style="background:color-mix(in srgb,var(--accent) 42%,var(--surface2))"></i>Mitbeteiligt</span></div></div>
-   <h2>Deine Werte</h2>
-   ${h.length?`<div class="grid2">${kg?`<div class="tile"><div class="k">Bestes Gewicht</div><div class="v">${de(best,2)} kg</div><div class="muted sm">${bestSet?de(num(bestSet.reps))+' Wdh.':''}</div></div><div class="tile"><div class="k">Geschätztes 1RM</div><div class="v">${de(orm,1)} kg</div><div class="muted sm">Epley-Formel</div></div>`
+   <h2>Deine Rekorde</h2>
+   ${h.length?`<div class="grid2">${kg?`<div class="tile"><div class="k">Bestes Gewicht</div><div class="v">${de(best,2)} kg</div><div class="muted sm">${bestSet?de(num(bestSet.reps))+' Wdh.':''}</div></div><div class="tile"><div class="k">Geschätztes 1RM</div><div class="v">${de(orm,1)} kg</div><div class="muted sm">Epley-Formel</div></div>${(()=>{const b=bestOf(ex.id);return b?`<div class="tile"><div class="k">Bestes Satzvolumen</div><div class="v">${fmtKg(b.svol)}</div><div class="muted sm">${b.d.svol?relDay(b.d.svol):''}</div></div><div class="tile"><div class="k">Bestes Volumen</div><div class="v">${fmtKg(b.vol)}</div><div class="muted sm">in einem Training</div></div>`:''})()}`
      :`<div class="tile"><div class="k">Längste Einheit</div><div class="v">${de(maxMin,1)} min</div></div><div class="tile"><div class="k">Weiteste Distanz</div><div class="v">${de(maxKm,1)} km</div></div>`}</div>
    ${pts.length>1?`<div class="card" style="margin-top:12px"><div class="muted sm" style="margin-bottom:6px">${kg?'Höchstes Gewicht pro Training':'Dauer pro Training (min)'}</div>${lineChart(pts)}</div>`:''}
    <h2>Verlauf</h2><div class="stack">${h.slice(0,30).map(({w,sets})=>`<div class="card" data-a="openDetail" data-id="${w.id}" style="cursor:pointer"><div class="row" style="margin-bottom:6px"><b class="spacer ell">${esc(w.name)}</b><span class="muted sm">${new Date(w.start).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'2-digit'})}</span></div>
@@ -643,21 +665,33 @@ function tick(){
 setInterval(tick,250);
 
 /* ---------- sound + wake lock ---------- */
-let actx=null;
-function unlockAudio(){try{if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;actx=new C()}
+/* iOS: an <audio> element that was started once inside a tap may play again later without a tap,
+   and it plays even with the mute switch on. Web Audio is the fallback (mixes with music, but obeys the mute switch). */
+let actx=null,beepEl=null,beepUrl=null;
+function makeBeepWav(){const sr=22050,tones=[[0,880,.16],[.24,880,.16],[.48,1320,.36]],len=Math.ceil(sr*.9);
+  const buf=new ArrayBuffer(44+len*2),v=new DataView(buf);const w=(o,str)=>{for(let i=0;i<str.length;i++)v.setUint8(o+i,str.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+len*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,len*2,true);
+  for(let i=0;i<len;i++){const t=i/sr;let x=0;for(const [st,f,d] of tones){if(t>=st&&t<st+d){const u=t-st;const env=Math.min(1,u/.008)*Math.min(1,(d-u)/.04);x+=Math.sin(2*Math.PI*f*u)*env*.8}}v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true)}
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
+function primeBeep(){try{if(!beepUrl)beepUrl=makeBeepWav();if(!beepEl){beepEl=new Audio(beepUrl);beepEl.preload='auto';beepEl.setAttribute('playsinline','')}
+  if(db.settings.silent!==false&&beepEl.paused){beepEl.muted=true;const p=beepEl.play();if(p&&p.then)p.then(()=>{beepEl.pause();beepEl.currentTime=0;beepEl.muted=false}).catch(()=>{beepEl.muted=false})}}catch(e){}
+  unlockAudio()}
+function unlockAudio(){try{if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}actx=new C()}
   if(actx.state!=='running')actx.resume();
   const b=actx.createBuffer(1,1,22050),s=actx.createBufferSource();s.buffer=b;s.connect(actx.destination);s.start(0)}catch(e){}}
 document.addEventListener('touchend',unlockAudio,{passive:true});document.addEventListener('click',unlockAudio);
+function webBeep(){try{if(!actx)unlockAudio();if(!actx)return false;if(actx.state!=='running')actx.resume();
+    const t0=actx.currentTime+0.05;
+    [[0,880],[0.24,880],[0.48,1320]].forEach(([dt,f],i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
+      const t=t0+dt,len=i===2?0.34:0.15;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.7,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+      o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+len+0.02)});return true}catch(e){return false}}
+function flash(){const f=document.createElement('div');f.className='flash';document.body.appendChild(f);setTimeout(()=>f.remove(),1300)}
 function beep(force){
   try{navigator.vibrate&&navigator.vibrate([180,90,180])}catch(e){}
+  flash();
   if(!db.settings.sound&&!force)return;
-  try{if(!actx)unlockAudio();if(!actx)return;if(actx.state!=='running')actx.resume();
-    try{if(navigator.audioSession)navigator.audioSession.type='transient'}catch(e){}
-    const t0=actx.currentTime+0.05;
-    [[0,880],[0.22,880],[0.44,1320]].forEach(([dt,f],i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
-      const t=t0+dt,len=i===2?0.32:0.14;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.6,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
-      o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+len+0.02)});
-  }catch(e){}
+  if(db.settings.silent!==false&&beepEl){try{beepEl.muted=false;beepEl.currentTime=0;const p=beepEl.play();if(p&&p.catch)p.catch(()=>webBeep());return}catch(e){}}
+  webBeep();
 }
 let wakeLock=null;
 async function wake(on){try{if(on&&db.settings.wake&&db.active&&'wakeLock' in navigator&&document.visibilityState==='visible'){if(!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>wakeLock=null)}}else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}}catch(e){}}
@@ -732,7 +766,8 @@ A.check=d=>{const e=db.active.exercises[+d.ei],s=e.sets[+d.si];const ex=getEx(e.
     if(s[a]===''&&p)s[a]=p[a]??'';if(s[b]===''&&p)s[b]=p[b]??'';
     if(ex.type==='kg'&&s.reps===''){toast('Bitte Wiederholungen eintragen');return}
     if(ex.type==='zeit'&&s.min===''&&s.km===''){toast('Bitte Dauer eintragen');return}
-    s.done=true;if(e.rest>0)db.active.rest={end:Date.now()+e.rest*1000,total:e.rest,name:ex.name};
+    s.done=true;primeBeep();if(e.rest>0)db.active.rest={end:Date.now()+e.rest*1000,total:e.rest,name:ex.name};
+    if(ex.type==='kg'){const r=liveRecord(e.exId,s);if(r.length)setTimeout(()=>toast('🏆 Neuer Rekord: '+r.map(t=>REC_L[t]).join(', ')),50)}
   }else s.done=false;
   save();render()};
 A.usePrev=d=>{const e=db.active.exercises[+d.ei],s=e.sets[+d.si];const p=prevSets(e.exId)?.[+d.si];if(!p)return;Object.assign(s,{kg:p.kg??'',reps:p.reps??'',km:p.km??'',min:p.min??''});save();render()};
@@ -748,7 +783,7 @@ A.restPick=d=>{const e=ctxList(d.ctx)[+d.ei];restSheet(e.rest,v=>{e.rest=v;if(d.
 A.restSet=d=>{const f=sheetFns[0];closeSheet();f&&f(+d.v)};
 A.defRest=()=>restSheet(db.settings.defaultRest,v=>{db.settings.defaultRest=v;save();render()});
 A.toggle=d=>{db.settings[d.k]=!db.settings[d.k];save();render()};
-A.testBeep=()=>beep(true);
+A.testBeep=()=>{primeBeep();setTimeout(()=>beep(true),400)};
 A.sheetAct=d=>{const f=sheetFns[+d.i];closeSheet();f&&f()};
 A.closeSheet=(d,el,ev)=>{if(d.self&&ev.target!==el)return;closeSheet()};
 /* routines */
@@ -817,7 +852,7 @@ document.addEventListener('change',ev=>{if(ev.target.id!=='importFile')return;co
     if(!d||!Array.isArray(d.workouts)||!Array.isArray(d.routines)){toast('Das ist keine gültige Satzbuch-Sicherung');return}
     actions('Backup importieren?',`${d.workouts.length} Workouts und ${d.routines.length} Routinen ersetzen die aktuellen Daten.`,[{label:'Importieren',cls:'primary',fn:()=>{db=d;load2();save();ui.layers=[];render();toast('Backup importiert')}}])});
   ev.target.value=''});
-function load2(){db.routines=db.routines||[];fixColors();db.settings=Object.assign({defaultRest:90,sound:true,wake:true},db.settings||{});db.custom=db.custom||[];db.active=db.active||null}
+function load2(){db.routines=db.routines||[];fixColors();db.settings=Object.assign({defaultRest:90,sound:true,wake:true,silent:true},db.settings||{});db.custom=db.custom||[];db.active=db.active||null}
 
 /* ---------- boot ---------- */
 load();

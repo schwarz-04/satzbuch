@@ -30,7 +30,7 @@ tail='''
 open('dist/index.html','w',encoding='utf-8').write(head+body+tail)
 json.dump({"name":"Satzbuch","short_name":"Satzbuch","lang":"de","start_url":"./","scope":"./","display":"standalone","background_color":"#0d0f12","theme_color":"#0d0f12",
  "icons":[{"src":"icon-v2-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-v2-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]},open('dist/manifest.webmanifest','w'),indent=1)
-open('dist/sw.js','w').write('''const C='satzbuch-v3';const F=['./','index.html','manifest.webmanifest','icon-v2-180.png','icon-v2-192.png','icon-v2-512.png'];const IM='''+json.dumps(IMGS)+''';
+open('dist/sw.js','w').write('''const C='satzbuch-v4';const F=['./','index.html','manifest.webmanifest','icon-v2-180.png','icon-v2-192.png','icon-v2-512.png'];const IM='''+json.dumps(IMGS)+''';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F).then(()=>c.addAll(IM).catch(()=>{}))));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;
