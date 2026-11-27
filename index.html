@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Satzbuch">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-v2-180.png">
+<link rel="icon" href="icon-v2-192.png">
 </head>
 <body>
 <style>
@@ -284,6 +284,8 @@ const PART_MUSCLES={Brust:[['chest'],['triceps','shoulders']],'Rücken':[['lats'
 const muscles=ex=>ex.pm&&ex.pm.length?[ex.pm,ex.sm||[]]:(PART_MUSCLES[ex.part]||[[],[]]);
 const NEON=[['Türkis','#19e6d4'],['Pink','#ff3ea5'],['Blau','#3d8bff'],['Grün','#39f27a'],['Gelb','#ffe23d'],['Violett','#a874ff']];
 const FREE='#dde3ec';
+/* normalisation: divide by typical load per body part (relative to chest) */
+const NORM={Brust:1,'Rücken':0.8,Schultern:2.2,Arme:2.8,Beine:0.45,Bauch:2};
 function thumb(ex,cls=''){return ex.img?`<span class="thumb ${cls}"><img src="${IMG}${ex.img}/0.jpg" alt="" loading="lazy"></span>`:`<span class="thumb lt ${cls}">${esc(ex.name[0]||'?')}</span>`}
 function bodyMap(pm,sm){
   const P=new Set(pm),S=new Set(sm);
@@ -467,10 +469,10 @@ SCREENS.statistik=()=>{
   const D=ui.st.days;const end=Date.now();const start=D?end-D*864e5:0;
   const cur=periodData(start,end);const prev=D?periodData(start-D*864e5,start):null;
   const periods=[[7,'7 Tage'],[30,'30 Tage'],[90,'3 Monate'],[365,'12 Monate'],[0,'Gesamt']];
-  const key=ui.st.radar==='vol'?'parts':'partSets';
-  const vals=PARTS.map(p=>cur[key][p]);const pvals=prev?PARTS.map(p=>prev[key][p]):null;
+  const mode=ui.st.radar;const key=mode==='sets'?'partSets':'parts';const nf=p=>mode==='norm'?NORM[p]:1;
+  const vals=PARTS.map(p=>cur[key][p]*nf(p));const pvals=prev?PARTS.map(p=>prev[key][p]*nf(p)):null;
   const max=Math.max(...vals,1);const tot=vals.reduce((a,b)=>a+b,0)||1;
-  const fv=v=>ui.st.radar==='vol'?fmtKg(v):de(v)+' Sätze';
+  const fv=v=>mode==='vol'?fmtKg(v):mode==='sets'?de(v)+' Sätze':de(Math.round(v))+' Pkt.';
   return `<h1>Statistik</h1><div class="chips">${periods.map(([d,l])=>`<button class="chip${D===d?' on':''}" data-a="period" data-d="${d}">${l}</button>`).join('')}</div>
   <div class="grid2" style="margin-top:14px">
    <div class="tile"><div class="k">Workouts</div><div class="v">${cur.n}</div>${delta(cur.n,prev?.n,v=>de(v))}</div>
@@ -478,9 +480,10 @@ SCREENS.statistik=()=>{
    <div class="tile"><div class="k">Volumen</div><div class="v">${fmtShort(cur.vol)} kg</div>${delta(Math.round(cur.vol),prev?Math.round(prev.vol):null,v=>fmtShort(v)+' kg')}</div>
    <div class="tile"><div class="k">Sätze</div><div class="v">${cur.sets}</div>${delta(cur.sets,prev?.sets,v=>de(v))}</div>
   </div>
-  <div class="row" style="margin:28px 0 12px"><h2 style="margin:0" class="spacer">Muskelverteilung</h2><div class="seg"><button class="${ui.st.radar==='vol'?'on':''}" data-a="radar" data-k="vol">Gewicht</button><button class="${ui.st.radar==='sets'?'on':''}" data-a="radar" data-k="sets">Sätze</button></div></div>
+  <div class="row" style="margin:28px 0 12px;flex-wrap:wrap"><h2 style="margin:0" class="spacer">Muskelverteilung</h2><div class="seg"><button class="${ui.st.radar==='vol'?'on':''}" data-a="radar" data-k="vol">Gewicht</button><button class="${ui.st.radar==='sets'?'on':''}" data-a="radar" data-k="sets">Sätze</button><button class="${ui.st.radar==='norm'?'on':''}" data-a="radar" data-k="norm">Normiert</button></div></div>
   <div class="card">${radar(vals,pvals)}<div class="legend"><span><i style="background:var(--accent)"></i>Aktuell</span>${prev?'<span><i style="background:var(--prev)"></i>Vorheriger Zeitraum</span>':''}</div>
-   <div style="margin-top:14px">${PARTS.map((p,i)=>`<div class="pbar"><span>${p}</span><div class="track"><div class="fill" style="width:${(vals[i]/max*100).toFixed(1)}%"></div></div><span class="val">${fv(vals[i])} <span class="muted sm">${Math.round(vals[i]/tot*100)}%</span></span></div>`).join('')}</div></div>
+   <div style="margin-top:14px">${PARTS.map((p,i)=>`<div class="pbar"><span>${p}</span><div class="track"><div class="fill" style="width:${(vals[i]/max*100).toFixed(1)}%"></div></div><span class="val">${fv(vals[i])} <span class="muted sm">${Math.round(vals[i]/tot*100)}%</span></span></div>`).join('')}</div>
+   ${mode==='norm'?`<p class="muted sm" style="line-height:1.5;margin:12px 0 0">Normiert heißt: Das bewegte Gewicht wird je Körperpartie mit einem Faktor gewichtet, der ausgleicht, wie schwer dort typischerweise trainiert wird. So zählen 100&nbsp;kg Bizeps-Volumen so viel wie rund ${de(Math.round(100*NORM.Arme/NORM.Beine))}&nbsp;kg Bein-Volumen. Faktoren: ${PARTS.map(p=>p+' ×'+de(NORM[p],2)).join(', ')}.</p>`:''}</div>
   <div class="row" style="margin:28px 0 12px"><h2 style="margin:0" class="spacer">Pro Woche</h2><div class="seg"><button class="${ui.st.weekly==='vol'?'on':''}" data-a="weekly" data-k="vol">Volumen</button><button class="${ui.st.weekly==='dur'?'on':''}" data-a="weekly" data-k="dur">Dauer</button></div></div>
   <div class="card">${weeklyChart()}</div>
   <h2>Cardio</h2><div class="card"><div class="stats3">${stat('Dauer',fmtDur(cur.cmin*60))}${stat('Distanz',de(cur.km,1)+' km')}${stat('Ø pro Woche',fmtDur(cur.cmin*60/Math.max(1,(D||Math.max(7,(end-(db.workouts[0]?.start||end))/864e5))/7)))}</div></div>`;
@@ -527,7 +530,8 @@ SCREENS.mehr=()=>{const s=db.settings;
    ${byPart.map(([p,l])=>`<div class="grp">${p}</div>${l.map(e=>`<div class="li" data-a="exInfo" data-id="${e.id}">${thumb(e,'sm2')}<div class="nm"><div>${esc(e.name)}</div></div><span class="tag">${e.type==='kg'?'kg × Wdh':'Zeit'}</span></div>`).join('')}`).join('')}</details>
   </div>
   <h2>Daten</h2><div class="card stack">
-   <div class="muted sm" style="line-height:1.5">Deine Daten liegen nur auf diesem Gerät. Exportiere ab und zu ein Backup, z.&nbsp;B. in die Dateien-App oder iCloud Drive.</div>
+   <div class="muted sm" style="line-height:1.5">Deine Daten liegen nur auf diesem Gerät. Exportiere ab und zu ein Backup: Tippe auf „Backup exportieren“, wähle im Teilen-Menü <b>In Dateien sichern</b> und dann z.&nbsp;B. <b>iCloud Drive</b>. Zum Wiederherstellen tippst du auf „Backup importieren“ und wählst die Datei aus.</div>
+   <div class="sm">Letztes Backup: <b>${s.lastBackup?new Date(s.lastBackup).toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'}):'noch keins'}</b></div>
    <button class="btn block" data-a="export">Backup exportieren</button>
    <label class="btn block" for="importFile">Backup importieren</label><input type="file" id="importFile" accept=".json,application/json" hidden>
    <button class="btn block danger" data-a="wipe">Alle Daten löschen</button>
@@ -599,6 +603,7 @@ LAYERS.detail=(l)=>{const w=db.workouts.find(x=>x.id===l.id);if(!w)return '';con
    ${l.fresh?`<div class="done-banner">Workout gespeichert. Starke Leistung!</div>`:''}
    <h1 style="margin-bottom:4px">${esc(w.name)}</h1><div class="muted">${dt.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})} · ${dt.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr</div>
    <div class="card" style="margin-top:16px"><div class="stats3">${stat('Zeit',fmtDur(s.dur))}${stat('Volumen',fmtKg(s.vol))}${stat('Sätze',s.sets)}</div>
+   <button class="btn sm" style="margin-top:12px" data-a="editTime" data-id="${w.id}">Datum & Dauer bearbeiten</button>
    ${s.cmin?`<div class="stats3" style="margin-top:12px">${stat('Cardio',fmtDur(s.cmin*60))}${stat('Distanz',de(s.km,1)+' km')}</div>`:''}</div>
    ${s.vol?`<h2>Gewicht pro Körperpartie</h2><div class="card">${PARTS.map(p=>`<div class="pbar"><span>${p}</span><div class="track"><div class="fill" style="width:${(s.parts[p]/max*100).toFixed(1)}%"></div></div><span class="val">${fmtKg(s.parts[p])}</span></div>`).join('')}</div>`:''}
    <h2>Übungen</h2><div class="stack">${w.exercises.map(e=>{const ex=getEx(e.exId,e);return `<div class="card"><div class="row" style="margin-bottom:8px;cursor:pointer" data-a="exInfo" data-id="${ex.id}">${thumb(ex)}<b class="spacer" style="color:var(--accent)">${esc(ex.name)}</b><span class="tag">${ex.part}</span></div>
@@ -692,6 +697,11 @@ function exerciseForm(prefill,fromPicker){
   setTimeout(()=>$('#exName')?.focus(),250);
 }
 
+function timeForm(w){const pad=n=>String(n).padStart(2,'0');const d=new Date(w.start);
+  const local=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  sheet(`<h3>Datum & Dauer</h3><form id="timeForm" data-id="${w.id}" style="margin-top:12px"><div class="field"><label for="wStart">Beginn</label><input id="wStart" type="datetime-local" value="${local}" required></div>
+  <div class="field"><label for="wDur">Dauer in Minuten</label><input id="wDur" type="number" inputmode="numeric" min="1" max="1440" value="${Math.max(1,Math.round((w.end-w.start)/60000))}" required></div>
+  <div class="acts"><button class="btn primary block" type="submit">Speichern</button><button class="btn block" type="button" data-a="closeSheet">Abbrechen</button></div></form>`)}
 /* ---------- workout control ---------- */
 function newExerciseEntry(exId){const ex=getEx(exId);const n=ex.type==='kg'?3:1;
   return {uid:uid(),exId,rest:ex.type==='kg'?db.settings.defaultRest:0,sets:Array.from({length:n},()=>({kg:'',reps:'',km:'',min:'',done:false}))}}
@@ -784,15 +794,16 @@ A.calNav=d=>{let {y,m}=ui.cal;m+=+d.d;if(m<0){m=11;y--}if(m>11){m=0;y++}ui.cal={
 A.calDay=d=>{ui.cal.sel=ui.cal.sel===d.k||!d.k?null:d.k;render()};
 A.openDetail=d=>push({type:'detail',id:d.id});
 A.back=()=>pop();
+A.editTime=d=>{const w=db.workouts.find(x=>x.id===d.id);if(w)timeForm(w)};
 A.detailMenu=d=>{const w=db.workouts.find(x=>x.id===d.id);
-  actions(w.name,'',[{label:'Als neue Routine speichern',fn:()=>{db.routines.push({id:uid(),name:w.name,exercises:w.exercises.map(e=>({uid:uid(),exId:e.exId,rest:getEx(e.exId,e).type==='kg'?db.settings.defaultRest:0,sets:e.sets.map(s=>({...s}))}))});save();toast('Routine erstellt');render()}},
+  actions(w.name,'',[{label:'Datum & Dauer bearbeiten',fn:()=>timeForm(w)},{label:'Als neue Routine speichern',fn:()=>{db.routines.push({id:uid(),name:w.name,exercises:w.exercises.map(e=>({uid:uid(),exId:e.exId,rest:getEx(e.exId,e).type==='kg'?db.settings.defaultRest:0,sets:e.sets.map(s=>({...s}))}))});save();toast('Routine erstellt');render()}},
    {label:'Workout löschen',cls:'danger',fn:()=>actions('Workout löschen?','Das kann nicht rückgängig gemacht werden.',[{label:'Löschen',cls:'danger',fn:()=>{db.workouts=db.workouts.filter(x=>x.id!==w.id);save();pop()}}])}])};
 /* stats */
 A.period=d=>{ui.st.days=+d.d;render()};A.radar=d=>{ui.st.radar=d.k;render()};A.weekly=d=>{ui.st.weekly=d.k;render()};
 /* data */
 A.export=async()=>{const json=JSON.stringify({app:'satzbuch',exported:new Date().toISOString(),data:db},null,1);
   const name=`satzbuch-backup-${dayKey(Date.now())}.json`;
-  try{const f=new File([json],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Satzbuch Backup'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{const f=new File([json],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Satzbuch Backup'});db.settings.lastBackup=Date.now();save();render();toast('Backup erstellt');return}}catch(e){if(e&&e.name==='AbortError')return}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}catch(e){}
   try{await navigator.clipboard.writeText(json);toast('Backup auch in die Zwischenablage kopiert')}catch(e){}};
 A.wipe=()=>actions('Alle Daten löschen?','Routinen, Workouts und eigene Übungen werden auf diesem Gerät gelöscht.',[{label:'Endgültig löschen',cls:'danger',fn:()=>{db=seed();db.routines=[];save();ui.layers=[];render();toast('Alle Daten gelöscht')}}]);
@@ -804,6 +815,10 @@ document.addEventListener('input',ev=>{const t=ev.target;
   else if(t.dataset.wname){db.active.name=t.value;save()}
   else if(t.dataset.rname){topL().draft.name=t.value}
   else if(t.id==='pq'){ui.pick.q=t.value;$('#plist').innerHTML=pickerList()}});
+document.addEventListener('submit',ev=>{if(ev.target.id!=='timeForm')return;ev.preventDefault();
+  const w=db.workouts.find(x=>x.id===ev.target.dataset.id);const st=new Date($('#wStart').value).getTime();const m=Math.round(num($('#wDur').value));
+  if(!w||!isFinite(st)||m<1||m>1440){toast('Bitte gültige Werte eintragen');return}
+  w.start=st;w.end=st+m*60000;save();closeSheet();render();toast('Workout aktualisiert')});
 document.addEventListener('submit',ev=>{if(ev.target.id!=='exForm')return;ev.preventDefault();
   const name=$('#exName').value.trim();if(!name)return;
   if(allEx().some(e=>e.name.toLowerCase()===name.toLowerCase())){toast('Diese Übung gibt es schon');return}
