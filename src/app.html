@@ -310,12 +310,12 @@ function seed(){
   const be=r('Beine',[['Kniebeuge (Langhantel)',4,8,null,120],['Beinpresse',3,12],['Rumänisches Kreuzheben',3,10],['Beinstrecker',3,12,null,60],['Beinbeuger (sitzend)',3,12,null,60],['Wadenheben (stehend)',3,15,null,60]]);
   const ca={id:uid(),name:'Cardio',exercises:[{uid:uid(),exId:'l-radfahren',rest:0,sets:[{kg:'',reps:'',km:'',min:'20'}]},{uid:uid(),exId:'l-rudermaschine',rest:0,sets:[{kg:'',reps:'',km:'',min:'10'}]}]};
   ob.color='#3d8bff';be.color='#ff3ea5';ca.color='#39f27a';
-  return {v:1,custom:[],routines:[ob,be,ca],workouts:[],active:null,settings:{defaultRest:90,sound:true,wake:true,silent:true}};
+  return {v:1,custom:[],routines:[ob,be,ca],workouts:[],active:null,settings:{defaultRest:90,sound:true,wake:true,silent:true,haptics:true}};
 }
 function load(){
   try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){}
   if(!db||!Array.isArray(db.workouts)){db=seed();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
-  db.settings=Object.assign({defaultRest:90,sound:true,wake:true,silent:true},db.settings||{});
+  db.settings=Object.assign({defaultRest:90,sound:true,wake:true,silent:true,haptics:true},db.settings||{});
   db.custom=db.custom||[];db.routines=db.routines||[];fixColors();
 }
 function nextColor(){const used=db.routines.map(r=>r.color);const free=NEON.find(n=>!used.includes(n[1]));return free?free[1]:NEON[db.routines.length%NEON.length][1]}
@@ -527,6 +527,7 @@ SCREENS.mehr=()=>{const s=db.settings;
    <div class="setrow"><span>Standard-Pausenzeit</span><button class="btn sm" data-a="defRest">${fmtRest(s.defaultRest)}</button></div>
    <div class="setrow"><span>Signalton nach der Pause</span><button class="switch${s.sound?' on':''}" data-a="toggle" data-k="sound" aria-label="Signalton"></button></div>
    <div class="setrow"><span>Ton auch bei Lautlos-Schalter<br><span class="muted sm">Unterbricht kurz laufende Musik. Aus: Ton mischt sich mit Musik, ist aber bei Lautlos stumm.</span></span><button class="switch${s.silent!==false?' on':''}" data-a="toggle" data-k="silent" aria-label="Ton auch bei Lautlos"></button></div>
+   <div class="setrow"><span>Vibration bei Tipps & Rekorden</span><button class="switch${s.haptics!==false?' on':''}" data-a="toggle" data-k="haptics" aria-label="Vibration"></button></div>
    <div class="setrow"><span>Ton testen</span><button class="btn sm" data-a="testBeep">Abspielen</button></div>
    <div class="setrow"><span>Display im Workout anlassen</span><button class="switch${s.wake?' on':''}" data-a="toggle" data-k="wake" aria-label="Display anlassen"></button></div>
   </div>
@@ -685,9 +686,22 @@ function webBeep(){try{if(!actx)unlockAudio();if(!actx)return false;if(actx.stat
     [[0,880],[0.24,880],[0.48,1320]].forEach(([dt,f],i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;
       const t=t0+dt,len=i===2?0.34:0.15;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.7,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+len);
       o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+len+0.02)});return true}catch(e){return false}}
+/* Haptics: Android supports navigator.vibrate. iOS Safari does not, but toggling a native
+   <input type=checkbox switch> (iOS 18+) inside a tap triggers the system's light haptic tick. */
+let hapLabel=null;
+function hapticTick(){
+  try{if(navigator.vibrate&&!/iPhone|iPad/.test(navigator.userAgent)){navigator.vibrate(12);return}}catch(e){}
+  try{if(!hapLabel){hapLabel=document.createElement('label');hapLabel.setAttribute('aria-hidden','true');hapLabel.style.cssText='position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+      const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;hapLabel.appendChild(i);document.body.appendChild(hapLabel)}
+    hapLabel.click()}catch(e){}}
+function haptic(kind){if(db.settings.haptics===false)return;
+  if(kind==='success'){try{if(navigator.vibrate&&!/iPhone|iPad/.test(navigator.userAgent)){navigator.vibrate([20,60,20,60,40]);return}}catch(e){}
+    hapticTick();setTimeout(hapticTick,110);setTimeout(hapticTick,220);return}
+  hapticTick()}
 function flash(){const f=document.createElement('div');f.className='flash';document.body.appendChild(f);setTimeout(()=>f.remove(),1300)}
 function beep(force){
   try{navigator.vibrate&&navigator.vibrate([180,90,180])}catch(e){}
+  haptic('success');
   flash();
   if(!db.settings.sound&&!force)return;
   if(db.settings.silent!==false&&beepEl){try{beepEl.muted=false;beepEl.currentTime=0;const p=beepEl.play();if(p&&p.catch)p.catch(()=>webBeep());return}catch(e){}}
@@ -739,7 +753,7 @@ function finishWorkout(updateRoutine){
     exercises:a.exercises.map(e=>{const ex=getEx(e.exId);return {exId:e.exId,name:ex.name,part:ex.part,type:ex.type,sets:e.sets.filter(s=>s.done).map(s=>({kg:s.kg,reps:s.reps,km:s.km,min:s.min}))}}).filter(e=>e.sets.length)};
   db.workouts.push(w);
   if(updateRoutine){const r=db.routines.find(r=>r.id===a.routineId);if(r)r.exercises=a.exercises.map(e=>({uid:uid(),exId:e.exId,rest:e.rest,sets:e.sets.map(s=>({kg:s.kg,reps:s.reps,km:s.km,min:s.min}))}))}
-  db.active=null;save();wake(false);ui.layers=[{type:'detail',id:w.id,fresh:true}];ui.anim=0;render();
+  db.active=null;save();wake(false);setTimeout(()=>haptic('success'),40);ui.layers=[{type:'detail',id:w.id,fresh:true}];ui.anim=0;render();
 }
 function routineChanged(){const a=db.active;const r=db.routines.find(r=>r.id===a.routineId);if(!r)return false;
   const sig=x=>JSON.stringify(x.exercises.map(e=>[e.exId,e.rest,e.sets.map(s=>[String(s.kg??''),String(s.reps??''),String(s.km??''),String(s.min??'')])]));
@@ -767,7 +781,7 @@ A.check=d=>{const e=db.active.exercises[+d.ei],s=e.sets[+d.si];const ex=getEx(e.
     if(ex.type==='kg'&&s.reps===''){toast('Bitte Wiederholungen eintragen');return}
     if(ex.type==='zeit'&&s.min===''&&s.km===''){toast('Bitte Dauer eintragen');return}
     s.done=true;primeBeep();if(e.rest>0)db.active.rest={end:Date.now()+e.rest*1000,total:e.rest,name:ex.name};
-    if(ex.type==='kg'){const r=liveRecord(e.exId,s);if(r.length)setTimeout(()=>toast('🏆 Neuer Rekord: '+r.map(t=>REC_L[t]).join(', ')),50)}
+    if(ex.type==='kg'){const r=liveRecord(e.exId,s);if(r.length){setTimeout(()=>haptic('success'),40);setTimeout(()=>toast('🏆 Neuer Rekord: '+r.map(t=>REC_L[t]).join(', ')),50)}}
   }else s.done=false;
   save();render()};
 A.usePrev=d=>{const e=db.active.exercises[+d.ei],s=e.sets[+d.si];const p=prevSets(e.exId)?.[+d.si];if(!p)return;Object.assign(s,{kg:p.kg??'',reps:p.reps??'',km:p.km??'',min:p.min??''});save();render()};
@@ -829,7 +843,7 @@ A.export=async()=>{const json=JSON.stringify({app:'satzbuch',exported:new Date()
   try{await navigator.clipboard.writeText(json);toast('Backup auch in die Zwischenablage kopiert')}catch(e){}};
 A.wipe=()=>actions('Alle Daten löschen?','Routinen, Workouts und eigene Übungen werden auf diesem Gerät gelöscht.',[{label:'Endgültig löschen',cls:'danger',fn:()=>{db=seed();db.routines=[];save();ui.layers=[];render();toast('Alle Daten gelöscht')}}]);
 
-document.addEventListener('click',ev=>{const t=ev.target.closest('[data-a]');if(!t)return;const f=A[t.dataset.a];if(f){f({...t.dataset},t,ev)}});
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-a]');if(!t)return;const f=A[t.dataset.a];if(f){if(t.dataset.a!=='closeSheet'||!t.dataset.self||ev.target===t)haptic('tick');f({...t.dataset},t,ev)}});
 document.addEventListener('input',ev=>{const t=ev.target;
   if(t.dataset.f){const e=ctxList(t.dataset.ctx)[+t.dataset.ei];const s=e.sets[+t.dataset.si];s[t.dataset.k]=t.value.replace(/[^0-9.,]/g,'');if(t.value!==s[t.dataset.k])t.value=s[t.dataset.k];
     if(t.dataset.ctx==='w'){save();if(s.done)liveStats()}}
@@ -852,7 +866,7 @@ document.addEventListener('change',ev=>{if(ev.target.id!=='importFile')return;co
     if(!d||!Array.isArray(d.workouts)||!Array.isArray(d.routines)){toast('Das ist keine gültige Satzbuch-Sicherung');return}
     actions('Backup importieren?',`${d.workouts.length} Workouts und ${d.routines.length} Routinen ersetzen die aktuellen Daten.`,[{label:'Importieren',cls:'primary',fn:()=>{db=d;load2();save();ui.layers=[];render();toast('Backup importiert')}}])});
   ev.target.value=''});
-function load2(){db.routines=db.routines||[];fixColors();db.settings=Object.assign({defaultRest:90,sound:true,wake:true,silent:true},db.settings||{});db.custom=db.custom||[];db.active=db.active||null}
+function load2(){db.routines=db.routines||[];fixColors();db.settings=Object.assign({defaultRest:90,sound:true,wake:true,silent:true,haptics:true},db.settings||{});db.custom=db.custom||[];db.active=db.active||null}
 
 /* ---------- boot ---------- */
 load();
